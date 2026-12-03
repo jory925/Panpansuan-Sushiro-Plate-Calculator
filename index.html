@@ -925,9 +925,10 @@
       align-items: center;
       font-size: 12px;
       color: var(--text-primary);
-      padding: 4px 8px;
+      padding: 5px 8px;
       border-radius: 6px;
       background: var(--surface-subtle);
+      gap: 8px;
     }
 
     .bill-person-sub {
@@ -1511,7 +1512,6 @@
       const people = Math.max(1, state.peopleCount);
       const prevVal = select.value || '0';
 
-      // 若人数减少，将超出当前人数的单点归属自动改为共同平摊
       let changed = false;
       for (const item of state.customItems) {
         if (item.owner > people) {
@@ -1544,7 +1544,7 @@
       }
     }
 
-    // 计算每个人的独立 AA 应付明细
+    // 计算每个人的独立 AA 应付明细（包含公共部分总额、个人独享总额、每人应付及折后实付）
     function computePerPersonBreakdown(subtotal, finalTotal) {
       const people = Math.max(1, state.peopleCount);
       let platesOrig = 0;
@@ -1553,6 +1553,7 @@
       }
 
       let sharedCustomOrig = 0;
+      let totalPersonalOrig = 0;
       const personalOrigList = new Array(people).fill(0);
       const personalItemsMap = Array.from({ length: people }, () => []);
 
@@ -1562,6 +1563,7 @@
         if (owner >= 1 && owner <= people) {
           personalOrigList[owner - 1] += price;
           personalItemsMap[owner - 1].push(item);
+          totalPersonalOrig += price;
         } else {
           sharedCustomOrig += price;
         }
@@ -1575,11 +1577,14 @@
       for (let i = 0; i < people; i++) {
         const personOrig = sharedPerPersonOrig + personalOrigList[i];
         const personPay = personOrig * effectiveMultiplier;
+        const personalPay = personalOrigList[i] * effectiveMultiplier;
         persons.push({
           index: i + 1,
           label: `${i + 1}号`,
           sharedOrig: sharedPerPersonOrig,
+          sharedPay: sharedPerPersonOrig * effectiveMultiplier,
           personalOrig: personalOrigList[i],
+          personalPay,
           personalItems: personalItemsMap[i],
           origTotal: personOrig,
           payTotal: personPay
@@ -1587,8 +1592,15 @@
       }
 
       return {
+        platesOrig,
+        sharedCustomOrig,
+        sharedTotalOrig,
+        sharedTotalPay: sharedTotalOrig * effectiveMultiplier,
+        totalPersonalOrig,
+        totalPersonalPay: totalPersonalOrig * effectiveMultiplier,
         sharedPerPersonOrig,
         sharedPerPersonPay: sharedPerPersonOrig * effectiveMultiplier,
+        effectiveMultiplier,
         persons
       };
     }
@@ -1616,11 +1628,11 @@
 
       // 渲染主卡片下方每个人的 AA 实付金额预览
       const personsGrid = document.getElementById('aaPersonsGrid');
-      if (people > 1 || state.customItems.some((it) => Number(it.owner) > 0)) {
+      if (people > 1 || breakdown.totalPersonalOrig > 0) {
         personsGrid.style.display = 'grid';
         personsGrid.innerHTML = breakdown.persons
           .map((p) => {
-            const tag = p.personalOrig > 0 ? ` (含独享¥${p.personalOrig.toFixed(0)})` : '';
+            const tag = p.personalOrig > 0 ? ` (含独享¥${p.personalPay.toFixed(2)})` : '';
             return `<div class="aa-person-chip"><span>${p.label}${tag}</span><strong>¥${p.payTotal.toFixed(2)}</strong></div>`;
           })
           .join('');
@@ -1895,11 +1907,33 @@
           : `优惠券 (-¥${val.toFixed(2)})`;
       }
 
+      // 构建公共与个人独享分项汇总行
+      let sharePersonalSummaryHtml = '';
+      if (breakdown.totalPersonalOrig > 0) {
+        const hasDiscount = Math.abs(finalTotal - subtotal) > 0.001;
+        const sharedText = hasDiscount
+          ? `原价 ¥${breakdown.sharedTotalOrig.toFixed(2)} → 折后 ¥${breakdown.sharedTotalPay.toFixed(2)}`
+          : `¥${breakdown.sharedTotalOrig.toFixed(2)}`;
+        const personalText = hasDiscount
+          ? `原价 ¥${breakdown.totalPersonalOrig.toFixed(2)} → 折后 ¥${breakdown.totalPersonalPay.toFixed(2)}`
+          : `¥${breakdown.totalPersonalOrig.toFixed(2)}`;
+        sharePersonalSummaryHtml = `
+          <div class="bill-summary-row bill-sub-detail">
+            <span>· 共同平摊合计</span>
+            <span>${sharedText}</span>
+          </div>
+          <div class="bill-summary-row bill-sub-detail">
+            <span>· 个人独享合计</span>
+            <span>${personalText}</span>
+          </div>
+        `;
+      }
+
       const personsHtml = breakdown.persons
         .map((p) => {
           const note = p.personalOrig > 0
-            ? `公共¥${p.sharedOrig.toFixed(1)}+独享¥${p.personalOrig.toFixed(1)}`
-            : `仅公共部分`;
+            ? `公共¥${p.sharedPay.toFixed(2)} + 独享¥${p.personalPay.toFixed(2)}`
+            : `仅公共均摊`;
           return `
             <div class="bill-person-item">
               <span><strong>${p.label}</strong><span class="bill-person-sub">(${note})</span></span>
@@ -1912,10 +1946,11 @@
       const summaryBox = document.getElementById('billSummaryBox');
       summaryBox.innerHTML = `
         <div class="bill-summary-row"><span>餐前原价小计</span><span>¥${subtotal.toFixed(2)}</span></div>
+        ${sharePersonalSummaryHtml}
         <div class="bill-summary-row"><span>优惠方式</span><span>${escapeHtml(discountDesc)}</span></div>
         ${extraRowsHtml}
         <div class="bill-summary-row bill-final-row"><span>最终实付总额</span><span>¥${finalTotal.toFixed(2)}</span></div>
-        <div class="bill-summary-row bill-aa-row"><span>分人 AA 账单 (${people}人)</span><span>公共均摊 ¥${breakdown.sharedPerPersonPay.toFixed(2)}</span></div>
+        <div class="bill-summary-row bill-aa-row"><span>分人 AA 账单 (${people}人)</span><span>公共均摊 ¥${breakdown.sharedPerPersonPay.toFixed(2)}/人</span></div>
         <div class="bill-person-list">${personsHtml}</div>
       `;
 
@@ -1940,7 +1975,7 @@
       document.getElementById('pigEasterOverlay').classList.remove('show');
     }
 
-    // 纯原生 Canvas 离线绘制高清消费账单图片（零外链依赖，微信/离线秒开）
+    // 纯原生 Canvas 离线绘制高清消费账单图片（包含公共与个人独享分项汇总及分人明细）
     function exportBillAsPng() {
       const btn = document.getElementById('exportBillPngBtn');
       const origText = btn.textContent;
@@ -1978,6 +2013,23 @@
           rows.push({ left: '暂无已点项目', right: '¥0.00' });
         }
 
+        const preSummaryRows = [];
+        if (breakdown.totalPersonalOrig > 0) {
+          const hasDiscount = Math.abs(finalTotal - subtotal) > 0.001;
+          preSummaryRows.push({
+            left: '· 共同平摊合计',
+            right: hasDiscount
+              ? `原价 ¥${breakdown.sharedTotalOrig.toFixed(2)} → 折后 ¥${breakdown.sharedTotalPay.toFixed(2)}`
+              : `¥${breakdown.sharedTotalOrig.toFixed(2)}`
+          });
+          preSummaryRows.push({
+            left: '· 个人独享合计',
+            right: hasDiscount
+              ? `原价 ¥${breakdown.totalPersonalOrig.toFixed(2)} → 折后 ¥${breakdown.totalPersonalPay.toFixed(2)}`
+              : `¥${breakdown.totalPersonalOrig.toFixed(2)}`
+          });
+        }
+
         let discountDesc = '无优惠';
         const extraSummaryRows = [];
         if (state.discountMode === 'birthday') {
@@ -2007,7 +2059,7 @@
         const rowH = 36;
         const rowsBlockH = rows.length * (rowH + 6) + 12;
         const personRowsH = breakdown.persons.length * 26 + 10;
-        const summaryH = 114 + extraSummaryRows.length * 24 + personRowsH;
+        const summaryH = 114 + (preSummaryRows.length + extraSummaryRows.length) * 22 + personRowsH;
         const footerH = 34;
         const height = pad + headerH + humorH + rowsBlockH + summaryH + footerH + pad;
 
@@ -2105,7 +2157,7 @@
         }
         curY += 8;
 
-        const sumBoxH = 106 + extraSummaryRows.length * 24 + personRowsH;
+        const sumBoxH = 106 + (preSummaryRows.length + extraSummaryRows.length) * 22 + personRowsH;
         drawRoundRect(pad, curY, width - pad * 2, sumBoxH, 10, colors.bg, colors.border);
         let sy = curY + 22;
 
@@ -2115,8 +2167,20 @@
         ctx.fillText('餐前原价小计', pad + 12, sy);
         ctx.textAlign = 'right';
         ctx.fillText(`¥${subtotal.toFixed(2)}`, width - pad - 12, sy);
-        sy += 24;
+        sy += 22;
 
+        for (const pre of preSummaryRows) {
+          ctx.fillStyle = colors.muted;
+          ctx.font = `500 11.5px ${fontSans}`;
+          ctx.textAlign = 'left';
+          ctx.fillText(pre.left, pad + 12, sy);
+          ctx.textAlign = 'right';
+          ctx.fillText(pre.right, width - pad - 12, sy);
+          sy += 22;
+        }
+
+        ctx.font = `500 12.5px ${fontSans}`;
+        ctx.fillStyle = colors.sub;
         ctx.textAlign = 'left';
         ctx.fillText('优惠方式', pad + 12, sy);
         ctx.textAlign = 'right';
@@ -2156,14 +2220,14 @@
         ctx.textAlign = 'left';
         ctx.fillText(`分人 AA 明细 (${people}人)`, pad + 12, sy);
         ctx.textAlign = 'right';
-        ctx.fillText(`公共均摊 ¥${breakdown.sharedPerPersonPay.toFixed(2)}`, width - pad - 12, sy);
+        ctx.fillText(`公共均摊 ¥${breakdown.sharedPerPersonPay.toFixed(2)}/人`, width - pad - 12, sy);
 
         sy += 12;
         for (const p of breakdown.persons) {
           drawRoundRect(pad + 12, sy, width - pad * 2 - 24, 22, 5, colors.subtle, null);
           const note = p.personalOrig > 0
-            ? ` (公共¥${p.sharedOrig.toFixed(1)}+独享¥${p.personalOrig.toFixed(1)})`
-            : ' (仅公共)';
+            ? ` (公共¥${p.sharedPay.toFixed(2)} + 独享¥${p.personalPay.toFixed(2)})`
+            : ' (仅公共均摊)';
           ctx.fillStyle = colors.text;
           ctx.font = `500 11.5px ${fontSans}`;
           ctx.textAlign = 'left';
