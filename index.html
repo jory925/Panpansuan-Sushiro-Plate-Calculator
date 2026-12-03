@@ -507,8 +507,9 @@
     /* 单点自定义输入区 */
     .custom-add-form {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
+      flex-wrap: wrap;
     }
 
     .field-input {
@@ -531,13 +532,19 @@
     }
 
     .input-name {
-      flex: 1.4;
-      min-width: 0;
+      flex: 1.5;
+      min-width: 110px;
     }
 
     .input-price {
-      width: 78px;
+      width: 72px;
       flex-shrink: 0;
+    }
+
+    .input-owner {
+      width: 92px;
+      flex-shrink: 0;
+      padding: 0 6px;
     }
 
     .btn-sushiro-secondary {
@@ -578,6 +585,53 @@
       font-size: 12.5px;
       font-weight: 500;
       font-variant-numeric: tabular-nums;
+      gap: 8px;
+    }
+
+    .owner-pill {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      margin-left: 6px;
+    }
+
+    .owner-pill.personal {
+      color: var(--sushiro-red);
+      border-color: rgba(215, 0, 15, 0.25);
+    }
+
+    .aa-persons-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .aa-person-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: var(--surface-subtle);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .aa-person-chip span {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .aa-person-chip strong {
+      color: var(--text-primary);
+      font-weight: 700;
     }
 
     .remove-custom-btn {
@@ -856,6 +910,32 @@
       color: var(--sushiro-red);
     }
 
+    .bill-person-list {
+      margin-top: 4px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .bill-person-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-primary);
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--surface-subtle);
+    }
+
+    .bill-person-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-left: 4px;
+    }
+
     .bill-actions {
       display: flex;
       gap: 8px;
@@ -1100,8 +1180,9 @@
       <div class="voucher-breakdown-bar" id="voucherBreakdownBar"></div>
       <div class="summary-meta-row">
         <span>共 <strong id="totalPlatesCount">0</strong> 碟 · <strong id="peopleCountText">1</strong> 人用餐</span>
-        <span>人均 AA：<strong class="aa-highlight" id="aaAmountDisplay">¥0.00</strong></span>
+        <span>公共均摊：<strong class="aa-highlight" id="aaAmountDisplay">¥0.00</strong></span>
       </div>
+      <div class="aa-persons-grid" id="aaPersonsGrid"></div>
     </section>
 
     <!-- 五个彩色碟子：第一行3个，第二行2个居中 -->
@@ -1172,11 +1253,12 @@
     <!-- 单点自定义菜品 -->
     <section class="card">
       <div class="section-header">
-        <span>单点项目</span>
+        <span>单点项目（可选归属人）</span>
       </div>
       <div class="custom-add-form">
-        <input class="field-input input-name" id="customNameInput" type="text" placeholder="菜品名称（如：拉面/甜品）" maxlength="20" />
+        <input class="field-input input-name" id="customNameInput" type="text" placeholder="菜品名称（如：拉面）" maxlength="20" />
         <input class="field-input input-price" id="customPriceInput" type="number" step="0.5" min="0" placeholder="金额 ¥" />
+        <select class="field-input input-owner" id="customOwnerSelect" aria-label="选择归属人"></select>
         <button class="btn-sushiro-secondary" id="addCustomBtn" type="button">添加</button>
       </div>
       <div class="custom-list" id="customItemsList"></div>
@@ -1422,12 +1504,101 @@
       return PLATES.reduce((acc, p) => acc + (state.counts[p.id] || 0), 0);
     }
 
+    // 同步单点归属人下拉选项（0 表示共同平摊，1..N 表示具体某位用餐人）
+    function syncCustomOwnerSelect() {
+      const select = document.getElementById('customOwnerSelect');
+      if (!select) return;
+      const people = Math.max(1, state.peopleCount);
+      const prevVal = select.value || '0';
+
+      // 若人数减少，将超出当前人数的单点归属自动改为共同平摊
+      let changed = false;
+      for (const item of state.customItems) {
+        if (item.owner > people) {
+          item.owner = 0;
+          changed = true;
+        }
+      }
+
+      select.innerHTML = '';
+      const sharedOpt = document.createElement('option');
+      sharedOpt.value = '0';
+      sharedOpt.textContent = '共同平摊';
+      select.appendChild(sharedOpt);
+
+      for (let i = 1; i <= people; i++) {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = `${i}号独享`;
+        select.appendChild(opt);
+      }
+
+      if (Number(prevVal) <= people) {
+        select.value = prevVal;
+      } else {
+        select.value = '0';
+      }
+
+      if (changed) {
+        renderCustomItems();
+      }
+    }
+
+    // 计算每个人的独立 AA 应付明细
+    function computePerPersonBreakdown(subtotal, finalTotal) {
+      const people = Math.max(1, state.peopleCount);
+      let platesOrig = 0;
+      for (const p of PLATES) {
+        platesOrig += (state.counts[p.id] || 0) * p.price;
+      }
+
+      let sharedCustomOrig = 0;
+      const personalOrigList = new Array(people).fill(0);
+      const personalItemsMap = Array.from({ length: people }, () => []);
+
+      for (const item of state.customItems) {
+        const price = Number(item.price) || 0;
+        const owner = Number(item.owner) || 0;
+        if (owner >= 1 && owner <= people) {
+          personalOrigList[owner - 1] += price;
+          personalItemsMap[owner - 1].push(item);
+        } else {
+          sharedCustomOrig += price;
+        }
+      }
+
+      const sharedTotalOrig = platesOrig + sharedCustomOrig;
+      const sharedPerPersonOrig = sharedTotalOrig / people;
+      const effectiveMultiplier = subtotal > 0 ? (finalTotal / subtotal) : 1;
+
+      const persons = [];
+      for (let i = 0; i < people; i++) {
+        const personOrig = sharedPerPersonOrig + personalOrigList[i];
+        const personPay = personOrig * effectiveMultiplier;
+        persons.push({
+          index: i + 1,
+          label: `${i + 1}号`,
+          sharedOrig: sharedPerPersonOrig,
+          personalOrig: personalOrigList[i],
+          personalItems: personalItemsMap[i],
+          origTotal: personOrig,
+          payTotal: personPay
+        });
+      }
+
+      return {
+        sharedPerPersonOrig,
+        sharedPerPersonPay: sharedPerPersonOrig * effectiveMultiplier,
+        persons
+      };
+    }
+
     function renderSummary() {
       const subtotal = getSubtotal();
       const { finalTotal, voucherInfo } = computeSettlement(subtotal);
       const platesCount = getTotalPlatesCount();
       const people = Math.max(1, state.peopleCount);
-      const aaAmount = finalTotal / people;
+      const breakdown = computePerPersonBreakdown(subtotal, finalTotal);
 
       document.getElementById('totalAmountDisplay').textContent = finalTotal.toFixed(2);
       const origEl = document.getElementById('origPriceDisplay');
@@ -1441,7 +1612,21 @@
       document.getElementById('totalPlatesCount').textContent = platesCount;
       document.getElementById('peopleCountText').textContent = people;
       document.getElementById('peopleStepperValue').textContent = `${people} 人`;
-      document.getElementById('aaAmountDisplay').textContent = `¥${aaAmount.toFixed(2)}`;
+      document.getElementById('aaAmountDisplay').textContent = `¥${breakdown.sharedPerPersonPay.toFixed(2)}`;
+
+      // 渲染主卡片下方每个人的 AA 实付金额预览
+      const personsGrid = document.getElementById('aaPersonsGrid');
+      if (people > 1 || state.customItems.some((it) => Number(it.owner) > 0)) {
+        personsGrid.style.display = 'grid';
+        personsGrid.innerHTML = breakdown.persons
+          .map((p) => {
+            const tag = p.personalOrig > 0 ? ` (含独享¥${p.personalOrig.toFixed(0)})` : '';
+            return `<div class="aa-person-chip"><span>${p.label}${tag}</span><strong>¥${p.payTotal.toFixed(2)}</strong></div>`;
+          })
+          .join('');
+      } else {
+        personsGrid.style.display = 'none';
+      }
 
       const face = Math.max(1, Number(state.voucherFace) || 100);
       const cost = Math.max(0, Number(state.voucherCost) || 0);
@@ -1554,11 +1739,15 @@
       const list = document.getElementById('customItemsList');
       list.innerHTML = '';
       state.customItems.forEach((item, idx) => {
+        const owner = Number(item.owner) || 0;
+        const ownerBadge = owner > 0
+          ? `<span class="owner-pill personal">${owner}号独享</span>`
+          : `<span class="owner-pill">共同平摊</span>`;
         const row = document.createElement('div');
         row.className = 'custom-item';
         row.innerHTML = `
-          <span>${escapeHtml(item.name)}</span>
-          <span style="display:flex;align-items:center;gap:8px;">
+          <span>${escapeHtml(item.name)}${ownerBadge}</span>
+          <span style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
             <span>¥${Number(item.price).toFixed(2)}</span>
             <button type="button" class="remove-custom-btn" data-idx="${idx}" aria-label="删除">✕</button>
           </span>
@@ -1638,7 +1827,7 @@
       const { finalTotal, voucherInfo } = computeSettlement(subtotal);
       const platesCount = getTotalPlatesCount();
       const people = Math.max(1, state.peopleCount);
-      const aaAmount = finalTotal / people;
+      const breakdown = computePerPersonBreakdown(subtotal, finalTotal);
 
       const now = new Date();
       const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -1667,9 +1856,11 @@
       }
 
       for (const item of state.customItems) {
+        const owner = Number(item.owner) || 0;
+        const ownerText = owner > 0 ? ` [${owner}号独享]` : ' [共同]';
         const line = document.createElement('div');
         line.className = 'bill-line';
-        line.innerHTML = `<span>${escapeHtml(item.name)}</span><span>¥${Number(item.price).toFixed(2)}</span>`;
+        line.innerHTML = `<span>${escapeHtml(item.name)}<span style="color:var(--text-secondary);font-size:11.5px;">${ownerText}</span></span><span>¥${Number(item.price).toFixed(2)}</span>`;
         linesContainer.appendChild(line);
       }
 
@@ -1704,13 +1895,28 @@
           : `优惠券 (-¥${val.toFixed(2)})`;
       }
 
+      const personsHtml = breakdown.persons
+        .map((p) => {
+          const note = p.personalOrig > 0
+            ? `公共¥${p.sharedOrig.toFixed(1)}+独享¥${p.personalOrig.toFixed(1)}`
+            : `仅公共部分`;
+          return `
+            <div class="bill-person-item">
+              <span><strong>${p.label}</strong><span class="bill-person-sub">(${note})</span></span>
+              <strong>¥${p.payTotal.toFixed(2)}</strong>
+            </div>
+          `;
+        })
+        .join('');
+
       const summaryBox = document.getElementById('billSummaryBox');
       summaryBox.innerHTML = `
         <div class="bill-summary-row"><span>餐前原价小计</span><span>¥${subtotal.toFixed(2)}</span></div>
         <div class="bill-summary-row"><span>优惠方式</span><span>${escapeHtml(discountDesc)}</span></div>
         ${extraRowsHtml}
         <div class="bill-summary-row bill-final-row"><span>最终实付总额</span><span>¥${finalTotal.toFixed(2)}</span></div>
-        <div class="bill-summary-row bill-aa-row"><span>用餐 ${people} 人 AA</span><span>¥${aaAmount.toFixed(2)} / 人</span></div>
+        <div class="bill-summary-row bill-aa-row"><span>分人 AA 账单 (${people}人)</span><span>公共均摊 ¥${breakdown.sharedPerPersonPay.toFixed(2)}</span></div>
+        <div class="bill-person-list">${personsHtml}</div>
       `;
 
       document.getElementById('billModalOverlay').classList.add('show');
@@ -1746,7 +1952,7 @@
         const { finalTotal, voucherInfo } = computeSettlement(subtotal);
         const platesCount = getTotalPlatesCount();
         const people = Math.max(1, state.peopleCount);
-        const aaAmount = finalTotal / people;
+        const breakdown = computePerPersonBreakdown(subtotal, finalTotal);
         const review = generateHumorReview(subtotal, finalTotal, platesCount);
         const dark = isDarkActive();
 
@@ -1761,8 +1967,10 @@
           }
         }
         for (const item of state.customItems) {
+          const owner = Number(item.owner) || 0;
+          const ownerTag = owner > 0 ? ` [${owner}号独享]` : ' [共同]';
           rows.push({
-            left: item.name,
+            left: `${item.name}${ownerTag}`,
             right: `¥${Number(item.price).toFixed(2)}`
           });
         }
@@ -1798,7 +2006,8 @@
         const humorH = 86;
         const rowH = 36;
         const rowsBlockH = rows.length * (rowH + 6) + 12;
-        const summaryH = 118 + extraSummaryRows.length * 24;
+        const personRowsH = breakdown.persons.length * 26 + 10;
+        const summaryH = 114 + extraSummaryRows.length * 24 + personRowsH;
         const footerH = 34;
         const height = pad + headerH + humorH + rowsBlockH + summaryH + footerH + pad;
 
@@ -1896,7 +2105,7 @@
         }
         curY += 8;
 
-        const sumBoxH = 108 + extraSummaryRows.length * 24;
+        const sumBoxH = 106 + extraSummaryRows.length * 24 + personRowsH;
         drawRoundRect(pad, curY, width - pad * 2, sumBoxH, 10, colors.bg, colors.border);
         let sy = curY + 22;
 
@@ -1943,11 +2152,28 @@
 
         sy += 24;
         ctx.fillStyle = colors.red;
-        ctx.font = `700 13.5px ${fontSans}`;
+        ctx.font = `700 13px ${fontSans}`;
         ctx.textAlign = 'left';
-        ctx.fillText(`用餐 ${people} 人 AA`, pad + 12, sy);
+        ctx.fillText(`分人 AA 明细 (${people}人)`, pad + 12, sy);
         ctx.textAlign = 'right';
-        ctx.fillText(`¥${aaAmount.toFixed(2)} / 人`, width - pad - 12, sy);
+        ctx.fillText(`公共均摊 ¥${breakdown.sharedPerPersonPay.toFixed(2)}`, width - pad - 12, sy);
+
+        sy += 12;
+        for (const p of breakdown.persons) {
+          drawRoundRect(pad + 12, sy, width - pad * 2 - 24, 22, 5, colors.subtle, null);
+          const note = p.personalOrig > 0
+            ? ` (公共¥${p.sharedOrig.toFixed(1)}+独享¥${p.personalOrig.toFixed(1)})`
+            : ' (仅公共)';
+          ctx.fillStyle = colors.text;
+          ctx.font = `500 11.5px ${fontSans}`;
+          ctx.textAlign = 'left';
+          ctx.fillText(`${p.label}${note}`, pad + 20, sy + 15);
+
+          ctx.font = `700 12px ${fontSans}`;
+          ctx.textAlign = 'right';
+          ctx.fillText(`¥${p.payTotal.toFixed(2)}`, width - pad - 20, sy + 15);
+          sy += 26;
+        }
 
         curY += sumBoxH + 20;
 
@@ -1986,6 +2212,7 @@
         if (state.peopleCount > 1) {
           triggerHaptic('light');
           state.peopleCount -= 1;
+          syncCustomOwnerSelect();
           renderSummary();
         }
       });
@@ -1993,6 +2220,7 @@
       document.getElementById('peoplePlusBtn').addEventListener('click', () => {
         triggerHaptic('light');
         state.peopleCount += 1;
+        syncCustomOwnerSelect();
         renderSummary();
       });
 
@@ -2037,14 +2265,16 @@
       document.getElementById('addCustomBtn').addEventListener('click', () => {
         const nameInput = document.getElementById('customNameInput');
         const priceInput = document.getElementById('customPriceInput');
+        const ownerSelect = document.getElementById('customOwnerSelect');
         const name = nameInput.value.trim();
         const price = parseFloat(priceInput.value);
+        const owner = parseInt(ownerSelect.value, 10) || 0;
         if (!name || isNaN(price) || price < 0) {
           showToast('请输入有效的菜品名称和金额');
           return;
         }
         triggerHaptic('light');
-        state.customItems.push({ name, price });
+        state.customItems.push({ name, price, owner });
         nameInput.value = '';
         priceInput.value = '';
         renderCustomItems();
@@ -2070,6 +2300,7 @@
         document.querySelectorAll('.discount-chip').forEach((c) => {
           c.classList.toggle('active', c.getAttribute('data-mode') === 'none');
         });
+        syncCustomOwnerSelect();
         renderCustomItems();
         renderSummary();
         showToast('已清空所有计数');
@@ -2101,6 +2332,7 @@
     }
 
     applyTheme();
+    syncCustomOwnerSelect();
     renderPlates();
     renderCustomItems();
     renderSummary();
