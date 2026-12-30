@@ -428,7 +428,7 @@
     /* 分段控制器样式的优惠选择 */
     .segmented-control {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       background: var(--surface-subtle);
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -1195,7 +1195,7 @@
       <div class="plates-grid" id="platesGrid"></div>
     </section>
 
-    <!-- 用餐人数 AA 与 代金券 / 优惠券 / 生日88折 -->
+    <!-- 用餐人数 AA 与 代金券 / 优惠券 -->
     <section class="card perks-list">
       <div class="perk-block">
         <div class="perk-info">
@@ -1212,11 +1212,10 @@
       <div class="perk-block" style="flex-direction: column; align-items: stretch;">
         <div class="perk-info">
           <div class="perk-title">优惠与代金券折算</div>
-          <div class="perk-desc">支持生日 88 折、团购代金券（超出部分按原价计）及满减券</div>
+          <div class="perk-desc">支持团购代金券（超出部分按原价计）及满减券</div>
         </div>
         <div class="segmented-control">
           <button class="discount-chip active" type="button" data-mode="none">无优惠</button>
-          <button class="discount-chip" type="button" data-mode="birthday">生日88折</button>
           <button class="discount-chip" type="button" data-mode="voucher">代金券</button>
           <button class="discount-chip" type="button" data-mode="coupon">优惠券</button>
         </div>
@@ -1441,14 +1440,6 @@
         };
       }
 
-      if (state.discountMode === 'birthday') {
-        return {
-          subtotal,
-          finalTotal: Math.max(0, subtotal * 0.88),
-          voucherInfo: null
-        };
-      }
-
       if (state.discountMode === 'voucher') {
         const face = Math.max(1, Number(state.voucherFace) || 100);
         const cost = Math.max(0, Number(state.voucherCost) || 0);
@@ -1662,9 +1653,7 @@
       }
 
       const tag = document.getElementById('discountStatusTag');
-      if (state.discountMode === 'birthday') {
-        tag.textContent = '生日88折';
-      } else if (state.discountMode === 'voucher') {
+      if (state.discountMode === 'voucher') {
         tag.textContent = `代金券 ${zheStr}折`;
       } else if (state.discountMode === 'coupon') {
         tag.textContent = '优惠券生效';
@@ -1796,9 +1785,6 @@
       if (state.discountMode === 'voucher') {
         return { emoji: '🧾', text: '精打细算代金券折算，每一分都花在刀刃上。' };
       }
-      if (state.discountMode === 'birthday') {
-        return { emoji: '🎂', text: '生日88折加持，快乐翻倍、钱包少痛 12%。' };
-      }
       if (platesCount >= 15) {
         return { emoji: '🏔️', text: `狂炫 ${platesCount} 碟，碟子塔已经快触碰天花板了。` };
       }
@@ -1886,9 +1872,7 @@
       let discountDesc = '无优惠';
       let extraRowsHtml = '';
 
-      if (state.discountMode === 'birthday') {
-        discountDesc = '生日88折 (×0.88)';
-      } else if (state.discountMode === 'voucher' && voucherInfo) {
+      if (state.discountMode === 'voucher' && voucherInfo) {
         discountDesc = `代金券 ${voucherInfo.face}抵${voucherInfo.cost} × ${voucherInfo.qty}张 (${voucherInfo.discountZhe}折)`;
         extraRowsHtml = `
           <div class="bill-summary-row bill-sub-detail">
@@ -2032,9 +2016,7 @@
 
         let discountDesc = '无优惠';
         const extraSummaryRows = [];
-        if (state.discountMode === 'birthday') {
-          discountDesc = '生日88折 (×0.88)';
-        } else if (state.discountMode === 'voucher' && voucherInfo) {
+        if (state.discountMode === 'voucher' && voucherInfo) {
           discountDesc = `代金券 ${voucherInfo.face}抵${voucherInfo.cost} × ${voucherInfo.qty}张 (${voucherInfo.discountZhe}折)`;
           extraSummaryRows.push({
             left: `· 券额内折算 (¥${voucherInfo.coveredOrig.toFixed(2)} × ${voucherInfo.discountZhe}折)`,
