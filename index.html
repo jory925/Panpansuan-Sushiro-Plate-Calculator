@@ -994,83 +994,6 @@
       }
     }
 
-    /* 超过100元彩蛋弹窗 */
-    .pig-easter-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 1200;
-      background: rgba(17, 24, 39, 0.55);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-
-    .pig-easter-overlay.show {
-      display: flex;
-    }
-
-    .pig-easter-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 28px 24px;
-      text-align: center;
-      box-shadow: var(--shadow-md);
-      animation: pigRubberPop 0.68s cubic-bezier(0.22, 1.55, 0.36, 1) forwards;
-    }
-
-    @keyframes pigRubberPop {
-      0% {
-        opacity: 0;
-        transform: scale(0.2);
-      }
-      45% {
-        opacity: 1;
-        transform: scale(1.18);
-      }
-      70% {
-        transform: scale(0.92);
-      }
-      88% {
-        transform: scale(1.04);
-      }
-      100% {
-        opacity: 1;
-        transform: scale(1);
-      }
-    }
-
-    .pig-giant-emoji {
-      font-size: 104px;
-      line-height: 1.1;
-      display: inline-block;
-      animation: pigWobble 1.1s ease-in-out infinite;
-    }
-
-    @keyframes pigWobble {
-      0%, 100% {
-        transform: rotate(-7deg) scale(1);
-      }
-      50% {
-        transform: rotate(7deg) scale(1.06);
-      }
-    }
-
-    .pig-caption {
-      margin-top: 12px;
-      font-size: 24px;
-      font-weight: 800;
-      color: var(--text-primary);
-      letter-spacing: 0.02em;
-    }
-
-    .pig-dismiss-hint {
-      margin-top: 8px;
-      font-size: 11.5px;
-      font-weight: 500;
-      color: var(--text-secondary);
-    }
 
     /* 纯原生生成的账单图片预览层（支持微信/手机长按直接保存） */
     .img-preview-overlay {
@@ -1298,14 +1221,6 @@
     </div>
   </div>
 
-  <!-- 超过100元巨型猪猪彩蛋 -->
-  <div class="pig-easter-overlay" id="pigEasterOverlay">
-    <div class="pig-easter-card" id="pigEasterCard">
-      <div class="pig-giant-emoji">🐷</div>
-      <div class="pig-caption">你是猪逼吗？</div>
-      <div class="pig-dismiss-hint">点击任意处关闭</div>
-    </div>
-  </div>
 
   <!-- 纯原生生成的账单长图预览弹窗（微信/手机长按图片即可保存） -->
   <div class="img-preview-overlay" id="imgPreviewOverlay">
@@ -1817,7 +1732,6 @@
       }
     }
 
-    let pigEasterTimer = null;
 
     function openBillModal() {
       triggerHaptic('heavy');
@@ -1941,23 +1855,12 @@
       document.getElementById('billModalOverlay').classList.add('show');
       launchBillFountain();
 
-      clearTimeout(pigEasterTimer);
-      if (finalTotal > 100) {
-        pigEasterTimer = setTimeout(() => {
-          triggerHaptic('heavy');
-          document.getElementById('pigEasterOverlay').classList.add('show');
-        }, 1200);
-      }
     }
 
     function closeBillModal() {
-      clearTimeout(pigEasterTimer);
       document.getElementById('billModalOverlay').classList.remove('show');
     }
 
-    function closePigEaster() {
-      document.getElementById('pigEasterOverlay').classList.remove('show');
-    }
 
     // 纯原生 Canvas 离线绘制高清消费账单图片（包含公共与个人独享分项汇总及分人明细）
     function exportBillAsPng() {
@@ -2362,8 +2265,6 @@
         }
       });
 
-      document.getElementById('pigEasterOverlay').addEventListener('click', closePigEaster);
-      document.getElementById('pigEasterCard').addEventListener('click', closePigEaster);
 
       document.getElementById('closeImgPreviewBtn').addEventListener('click', () => {
         document.getElementById('imgPreviewOverlay').classList.remove('show');
